@@ -937,3 +937,32 @@ export const CATEGORIES = Array.from(new Set(EVENT_TEMPLATES.map((t) => t.catego
 export function templateFor(key: string): EventTemplate {
   return TEMPLATE_BY_KEY[key] ?? TEMPLATE_BY_KEY.custom;
 }
+
+/** Titles produced by the shared packs above — anything else is bespoke to one event type. */
+const PACK_TITLES = new Set([
+  "Guests & Invites",
+  "Food & Drink",
+  "Decor & Ambience",
+  "Gifts & Favors",
+  "Logistics & Setup",
+  "Day-Of Timeline",
+  "Photos & Memories",
+  "Budget & Shopping",
+  "Entertainment",
+]);
+
+/** Always-on essentials. Everything else starts off, so a new plan is small. */
+const ESSENTIAL_TITLES = new Set(["Guests & Invites", "Food & Drink"]);
+
+/**
+ * A section is suggested by default if it's specific to this kind of event
+ * (a kids' party needs its Kids' Zone) or it's one of the two essentials.
+ * The rest are offered but unchecked, so nobody starts with 53 tasks.
+ */
+export function isSuggestedSection(title: string): boolean {
+  return !PACK_TITLES.has(title) || ESSENTIAL_TITLES.has(title);
+}
+
+export function suggestedSections(tpl: EventTemplate): string[] {
+  return tpl.sections.filter((s) => isSuggestedSection(s.title)).map((s) => s.title);
+}

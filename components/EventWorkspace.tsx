@@ -10,17 +10,15 @@ import { countdown, fmtDateLong, fmtTime, money } from "@/lib/format";
 import { deleteEventAction, updateEventAction } from "@/app/actions";
 import { Bar, DeleteButton, btnGhost } from "./ui";
 import PlanBoard from "./PlanBoard";
+import NowPanel from "./NowPanel";
+import BuyTab from "./BuyTab";
 import GuestList from "./GuestList";
-import BasketBoard from "./BasketBoard";
 import BudgetView from "./BudgetView";
-import SuggestionFeed from "./SuggestionFeed";
-import ShoppingList from "./ShoppingList";
 import InvitePanel from "./InvitePanel";
-import OverviewPanel from "./OverviewPanel";
 
-type Tab = "overview" | "plan" | "guests" | "gifts" | "shop" | "budget" | "ideas";
+type Tab = "now" | "plan" | "guests" | "buy" | "budget";
 
-const TAB_IDS: Tab[] = ["overview", "plan", "guests", "gifts", "shop", "budget", "ideas"];
+const TAB_IDS: Tab[] = ["now", "plan", "guests", "buy", "budget"];
 
 export default function EventWorkspace({
   event,
@@ -48,14 +46,14 @@ export default function EventWorkspace({
   shopItems: ShopItem[];
 }) {
   const [tab, setTabState] = useState<Tab>(
-    TAB_IDS.includes(initialTab as Tab) ? (initialTab as Tab) : "overview",
+    TAB_IDS.includes(initialTab as Tab) ? (initialTab as Tab) : "now",
   );
 
   /** Keep the tab in the URL so a refresh, a bookmark, or a back button lands where you were. */
   function setTab(next: Tab) {
     setTabState(next);
     const url = new URL(window.location.href);
-    if (next === "overview") url.searchParams.delete("tab");
+    if (next === "now") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
     window.history.replaceState(null, "", url);
   }
@@ -67,14 +65,14 @@ export default function EventWorkspace({
   const pct = tasks.length ? done / tasks.length : 0;
   const coming = guests.filter((g) => g.rsvp === "yes").reduce((n, g) => n + g.party_size, 0);
 
+  const toBuy = shopItems.filter((i) => !i.bought).length;
+
   const tabs: { id: Tab; label: string; badge?: number }[] = [
-    { id: "overview", label: "Overview" },
+    { id: "now", label: "Now" },
     { id: "plan", label: "Plan", badge: tasks.length - done },
     { id: "guests", label: "Guests", badge: guests.length },
-    { id: "gifts", label: "Gift Baskets", badge: baskets.length },
-    { id: "shop", label: "Shopping", badge: shopItems.filter((i) => !i.bought).length },
+    { id: "buy", label: "Buy", badge: toBuy },
     { id: "budget", label: "Budget" },
-    { id: "ideas", label: "Ideas", badge: suggestions.length },
   ];
 
   return (
@@ -196,16 +194,17 @@ export default function EventWorkspace({
       </div>
 
       <div className="mt-6">
-        {tab === "overview" && (
-          <OverviewPanel
+        {tab === "now" && (
+          <NowPanel
             event={event}
             sections={sections}
             guests={guests}
             baskets={baskets}
             suggestions={suggestions}
             days={days}
+            toBuy={toBuy}
+            dismissedCount={dismissedCount}
             onGo={setTab}
-            eventId={event.id}
           />
         )}
         {tab === "plan" && <PlanBoard eventId={event.id} eventDate={event.date} sections={sections} />}
@@ -215,12 +214,10 @@ export default function EventWorkspace({
             <GuestList eventId={event.id} guests={guests} target={event.guest_target} />
           </div>
         )}
-        {tab === "gifts" && <BasketBoard eventId={event.id} baskets={baskets} presets={presets} guests={guests} />}
-        {tab === "shop" && <ShoppingList eventId={event.id} items={shopItems} />}
-        {tab === "budget" && <BudgetView event={event} sections={sections} baskets={baskets} />}
-        {tab === "ideas" && (
-          <SuggestionFeed eventId={event.id} suggestions={suggestions} dismissedCount={dismissedCount} />
+        {tab === "buy" && (
+          <BuyTab eventId={event.id} items={shopItems} baskets={baskets} presets={presets} guests={guests} />
         )}
+        {tab === "budget" && <BudgetView event={event} sections={sections} baskets={baskets} />}
       </div>
     </div>
   );

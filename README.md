@@ -5,13 +5,23 @@ it takes to pull it off — then lets you cut, add, and reshape it into your pla
 
 ## What it does
 
-**Pick an event, get a plan.** 27 event types — birthday, wedding, Diwali, dinner party,
-BBQ, baby shower, puja, potluck, a trip — each with its own sections and starter tasks
-(a kids' birthday gets a Kids' Zone; Diwali gets Rituals & Puja, Sweets & Gifting, and
-Fireworks & Safety). Every task lands with a due date worked backwards from your event date.
+**Pick an event, then build the plan you want.** 28 event types — birthday, wedding, Diwali,
+dinner party, BBQ, baby shower, puja, potluck, a trip — each with its own parts (a kids'
+birthday gets a Kids' Zone; Diwali gets Rituals & Puja, Sweets & Gifting, Fireworks & Safety).
+You tick which parts you actually need before anything is created, so a new plan is 18–28
+tasks rather than every last thing. Switch more on later whenever you want.
 
-**Sections you control.** Add a section, rename it, delete it. Add tasks, tick them off,
-give them a due date, cost, owner, and priority. Nothing generated is permanent.
+**Dates that make sense.** Tasks are scheduled backwards from the event, and if your runway is
+shorter than the template assumes, the whole sequence compresses to fit rather than dumping
+everything on today. A three-week party spreads across a dozen distinct dates in the right order.
+
+**Five places, not fifteen.** *Now* answers "what do I do?" — the handful of things due this
+week, tickable without leaving the page, plus anything urgent and a couple of ideas. *Plan* is
+everything, grouped by when it's due (or by part, if you prefer). *Guests*, *Buy* and *Budget*
+are what they sound like.
+
+**Parts you control.** Add a section, rename it, delete it. Add tasks, tick them off, give them
+a due date, cost, owner, and priority. Nothing generated is permanent.
 
 **Guests and RSVPs.** Add names one at a time or paste a whole list. Track coming / maybe /
 can't / no reply, party sizes, dietary needs, groups, and what you're gifting each person.
@@ -93,7 +103,13 @@ app/
   (guest)/rsvp/      the public invite page — its own layout, no host navigation
   api/calendar/      .ics download
   actions.ts         server actions
-components/          workspace tabs: plan, guests, baskets, shopping, budget, ideas
+components/
+  NowPanel       the default view: what's on your plate right now
+  PlanBoard      every task, by when it's due or by part
+  GuestList      the list, RSVPs, dietary needs
+  InvitePanel    share link and the ready-to-send messages
+  BuyTab         shopping run + gift baskets
+  BudgetView     estimates and actual spend
 ```
 
 ### Adding your own event type

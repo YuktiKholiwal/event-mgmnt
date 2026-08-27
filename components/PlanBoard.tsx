@@ -25,6 +25,7 @@ export default function PlanBoard({
   eventDate: string | null;
   sections: SectionWithTasks[];
 }) {
+  const [view, setView] = useState<"time" | "section">("time");
   const [hideDone, setHideDone] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -58,9 +59,22 @@ export default function PlanBoard({
             </span>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex gap-1 rounded-full border border-line bg-raised p-1">
+            {(["time", "section"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                className={`rounded-full px-3 py-1 text-[12px] font-medium transition ${
+                  view === v ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
+                }`}
+              >
+                {v === "time" ? "By when" : "By part"}
+              </button>
+            ))}
+          </div>
           <button onClick={() => setHideDone((v) => !v)} className={btnGhost}>
-            {hideDone ? "Show completed" : "Hide completed"}
+            {hideDone ? "Show done" : "Hide done"}
           </button>
           <button onClick={() => setAdding((v) => !v)} className={btnPrimary}>
             + Section
@@ -102,9 +116,13 @@ export default function PlanBoard({
         </div>
       )}
 
-      {sections.map((s) => (
-        <SectionCard key={s.id} eventId={eventId} eventDate={eventDate} section={s} hideDone={hideDone} />
-      ))}
+      {view === "section" ? (
+        sections.map((s) => (
+          <SectionCard key={s.id} eventId={eventId} eventDate={eventDate} section={s} hideDone={hideDone} />
+        ))
+      ) : (
+        <TimeView sections={sections} eventId={eventId} hideDone={hideDone} />
+      )}
     </div>
   );
 
@@ -224,7 +242,7 @@ function SectionCard({
   );
 }
 
-function Task({ eventId, task }: { eventId: string; task: TaskRow }) {
+function Task({ eventId, task, context }: { eventId: string; task: TaskRow; context?: string }) {
   // Optimistic so ticking a box feels instant; it resyncs when the action settles.
   const [done, setDone] = useOptimistic(!!task.done);
   const [expanded, setExpanded] = useState(false);
@@ -271,6 +289,7 @@ function Task({ eventId, task }: { eventId: string; task: TaskRow }) {
                 idea
               </span>
             )}
+            {context && <span className="chip">{context}</span>}
             {task.assignee && <span className="text-[11px] text-muted">@{task.assignee}</span>}
             {(task.cost_actual ?? task.cost_estimate) != null && (
               <span className="text-[11px] text-faint">{money(task.cost_actual ?? task.cost_estimate)}</span>
@@ -373,6 +392,77 @@ function Task({ eventId, task }: { eventId: string; task: TaskRow }) {
             ))}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+const BUCKETS = [
+  { key: "overdue", label: "Overdue", hint: "past their date", test: (d: number | null) => d !== null && d < 0 },
+  { key: "today", label: "Today", hint: "", test: (d: number | null) => d === 0 },
+  { key: "week", label: "This week", hint: "next 7 days", test: (d: number | null) => d !== null && d > 0 && d <= 7 },
+  { key: "soon", label: "Next few weeks", hint: "", test: (d: number | null) => d !== null && d > 7 && d <= 30 },
+  { key: "later", label: "Later", hint: "", test: (d: number | null) => d !== null && d > 30 },
+  { key: "someday", label: "No date", hint: "unscheduled", test: (d: number | null) => d === null },
+] as const;
+
+/** Tasks grouped by when they're due — closer to how people actually plan. */
+function TimeView({
+  sections,
+  eventId,
+  hideDone,
+}: {
+  sections: SectionWithTasks[];
+  eventId: string;
+  hideDone: boolean;
+}) {
+  const rows = sections.flatMap((s) =>
+    s.tasks.map((t) => ({ task: t, section: s.title, d: t.due_date ? daysUntil(t.due_date) : null })),
+  );
+  const visible = hideDone ? rows.filter((r) => !r.task.done) : rows;
+
+  return (
+    <div className="space-y-3">
+      {BUCKETS.map((b) => {
+        const items = visible
+          .filter((r) => !r.task.done && b.test(r.d))
+          .sort((a, b2) => (a.d ?? 1e9) - (b2.d ?? 1e9));
+        if (items.length === 0) return null;
+        return (
+          <div key={b.key} className="card overflow-hidden">
+            <div className="flex items-baseline gap-2 border-b border-line-soft bg-raised/50 px-4 py-2.5">
+              <span className={`text-[13px] font-semibold ${b.key === "overdue" ? "text-accent" : ""}`}>
+                {b.label}
+              </span>
+              {b.hint && <span className="text-[11.5px] text-faint">{b.hint}</span>}
+              <span className="ml-auto text-[11.5px] tabular-nums text-faint">{items.length}</span>
+            </div>
+            {items.map((r) => (
+              <Task key={r.task.id} eventId={eventId} task={r.task} context={r.section} />
+            ))}
+          </div>
+        );
+      })}
+
+      {!hideDone && visible.some((r) => r.task.done) && (
+        <details className="card overflow-hidden">
+          <summary className="cursor-pointer list-none px-4 py-2.5 text-[13px] font-semibold text-muted transition hover:bg-raised">
+            Done · {visible.filter((r) => r.task.done).length}
+          </summary>
+          <div className="border-t border-line-soft">
+            {visible
+              .filter((r) => r.task.done)
+              .map((r) => (
+                <Task key={r.task.id} eventId={eventId} task={r.task} context={r.section} />
+              ))}
+          </div>
+        </details>
+      )}
+
+      {visible.filter((r) => !r.task.done).length === 0 && (
+        <p className="card px-4 py-10 text-center text-[13px] text-muted">
+          Nothing outstanding. Everything in this plan is done.
+        </p>
       )}
     </div>
   );

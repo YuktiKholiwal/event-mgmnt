@@ -25,16 +25,39 @@ export function shiftDate(base: string | null, offsetDays: number | undefined): 
   return localIso(d);
 }
 
+const daysBetween = (fromIso: string, toIso: string) =>
+  Math.round((new Date(toIso + "T00:00:00").getTime() - new Date(fromIso + "T00:00:00").getTime()) / 86_400_000);
+
 /**
- * A template offset can put a task's due date in the past — a 30-day-out task on an
- * event that's two weeks away. Those aren't overdue, they're due now, so pull them
- * forward to today rather than surfacing a pile of false alarms.
+ * Templates assume a long runway — a wedding task sits 300 days out. When the real
+ * runway is shorter, clamping everything to today buries you on day one and destroys
+ * the ordering the template encodes. So compress the whole schedule proportionally
+ * instead: the same sequence, squeezed into the time you actually have.
  */
+export function makeScheduler(eventDate: string | null, maxOffset: number, today = new Date()) {
+  const todayIso = localIso(today);
+  const runway = eventDate ? daysBetween(todayIso, eventDate) : null;
+  // Past events keep their original dates; only a live, too-short runway compresses.
+  const compress = runway !== null && runway > 0 && maxOffset > runway;
+  const scale = compress ? runway / maxOffset : 1;
+
+  return (offsetDays: number | undefined): string | null => {
+    if (!eventDate || offsetDays === undefined) return null;
+    // Negative offsets land after the event and are left alone.
+    const o = offsetDays > 0 ? Math.round(offsetDays * scale) : offsetDays;
+    const due = shiftDate(eventDate, o);
+    if (!due) return null;
+    if (runway !== null && runway >= 0 && due < todayIso) return todayIso;
+    return due;
+  };
+}
+
+/** Single-task scheduling with no compression context (accepted suggestions). */
 export function scheduleDate(eventDate: string | null, offsetDays: number | undefined): string | null {
   const due = shiftDate(eventDate, offsetDays);
   if (!due || !eventDate) return due;
   const today = localIso(new Date());
-  if (eventDate < today) return due; // past event: leave its history alone
+  if (eventDate < today) return due;
   return due < today ? today : due;
 }
 
@@ -78,6 +101,8 @@ export interface CreateEventInput {
   theme?: string | null;
   notes?: string | null;
   host_note?: string | null;
+  /** Section titles to build. Omit for the full template. */
+  sections?: string[];
 }
 
 export function createEvent(input: CreateEventInput): string {
@@ -111,7 +136,16 @@ export function createEvent(input: CreateEventInput): string {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'template')`,
     );
 
-    tpl.sections.forEach((s, si) => {
+    const wanted = input.sections?.length ? new Set(input.sections) : null;
+    const chosen = wanted ? tpl.sections.filter((s) => wanted.has(s.title)) : tpl.sections;
+
+    const maxOffset = Math.max(
+      0,
+      ...chosen.flatMap((s) => s.tasks.map((t) => t.offset ?? 0)),
+    );
+    const schedule = makeScheduler(date, maxOffset);
+
+    chosen.forEach((s, si) => {
       const sid = uid();
       insSection.run(sid, id, s.title, s.icon, si);
       s.tasks.forEach((t, ti) => {
@@ -121,7 +155,7 @@ export function createEvent(input: CreateEventInput): string {
           sid,
           t.title,
           t.notes ?? null,
-          scheduleDate(date, t.offset),
+          schedule(t.offset),
           t.cost ?? null,
           t.priority ?? "normal",
           ti,
@@ -168,11 +202,15 @@ export function updateEvent(id: string, patch: Partial<CreateEventInput> & { sta
       id: string;
       title: string;
     }[];
+    const present = tasks
+      .map((t) => offsets.get(t.title.toLowerCase()))
+      .filter((o): o is number => o !== undefined);
+    const schedule = makeScheduler(patch.date, Math.max(0, ...present));
     const upd = db.prepare(`UPDATE tasks SET due_date = ? WHERE id = ?`);
     db.transaction(() => {
       for (const t of tasks) {
         const off = offsets.get(t.title.toLowerCase());
-        if (off !== undefined) upd.run(scheduleDate(patch.date!, off), t.id);
+        if (off !== undefined) upd.run(schedule(off), t.id);
       }
     })();
   }
